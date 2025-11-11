@@ -1,16 +1,12 @@
-﻿using System;
+﻿using System.Collections.Generic;
 using MonoGame.Extended;
 
 namespace dungeon;
 
-public class Dungeon
+public class Dungeon(Room[] rooms, RectangleF[] corridors, List<Triangle> triangulation)
 {
-    public Room[] Rooms { get; private set; }
-    public RectangleF[] Corridors { get; private set; }
+    public Room[] Rooms { get; } = rooms;
+    public RectangleF[] Corridors { get; } = corridors;
 
-    public Dungeon(Room[] rooms, RectangleF[] corridors)
-    {
-        Rooms = rooms;
-        Corridors = corridors;
-    }
+    public List<Triangle> Triangulation { get; } = triangulation;
 }

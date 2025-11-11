@@ -2,41 +2,23 @@
 
 namespace dungeon.Util;
 
-public class GaussianRandom
+public class GaussianRandom(Random rng)
 {
-    private readonly Random rng;
     private double? next;
-    private readonly int minimum;
-    private readonly int maximum;
-    private readonly double mean;
-    private readonly double stdDev;
 
-    public GaussianRandom(Random rng, int minimum, int maximum)
+    public int Next(int minimum, int maximum)
     {
-        this.rng = rng;
+        double mean = (maximum + minimum) / 2.0;
+        double stdDev = (maximum - mean) / 3;
 
-        this.minimum = minimum;
-        this.maximum = maximum;
-
-        mean = (maximum + minimum) / 2.0;
-        stdDev = (maximum - mean) / 3;
-
-        if (stdDev <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(stdDev), "Standard deviation must be positive.");
-        }
-    }
-
-    public int Next()
-    {
-        return (int)Math.Round(Math.Clamp(nextDouble(), minimum, maximum));
+        return (int)Math.Round(Math.Clamp(nextDouble(mean, stdDev), minimum, maximum));
     }
 
     /// <summary>
     /// Generates a normally distributed random number (Gaussian).
     /// </summary>
     /// <returns>A random double from the normal distribution.</returns>
-    private double nextDouble()
+    private double nextDouble(double mean, double stdDev)
     {
         // If we have a cached value from the last calculation, return it
         if (next.HasValue)

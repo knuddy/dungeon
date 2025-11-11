@@ -11,25 +11,39 @@ public class DungeonGenerator
 {
     private Random rng;
 
-    public readonly int RoomCount;
-    public readonly int MinRoomSize;
-    public readonly int MaxRoomSize;
-    public readonly bool SquareRooms;
     public readonly int RoomSpawnRadius;
+
+    private readonly int roomCount;
+    private readonly int minRoomWidth;
+    private readonly int maxRoomWidth;
+    private readonly int minRoomHeight;
+    private readonly int maxRoomHeight;
+    private readonly bool squareRooms;
+    private readonly float roomWidthMeanThresholdMultiplier;
+    private readonly float roomHeightMeanThresholdMultiplier;
 
     public DungeonGenerator
     (
         int roomCount = 100,
-        int minRoomSize = 20,
-        int maxRoomSize = 30,
-        bool squareRooms = false,
-        int roomSpawnRadius = 5
+        int minRoomWidth = 20,
+        int maxRoomWidth = 30,
+        float roomWidthMeanThresholdMultiplier = 1.10f,
+        int minRoomHeight = 20,
+        int maxRoomHeight = 30,
+        float roomHeightMeanThresholdMultiplier = 1.10f,
+        int roomSpawnRadius = 5,
+        bool squareRooms = false
     )
     {
-        RoomCount = roomCount;
-        MinRoomSize = minRoomSize;
-        MaxRoomSize = maxRoomSize;
-        SquareRooms = squareRooms;
+        this.roomCount = roomCount;
+        this.minRoomWidth = minRoomWidth;
+        this.maxRoomWidth = maxRoomWidth;
+        this.roomWidthMeanThresholdMultiplier = roomWidthMeanThresholdMultiplier;
+        this.minRoomHeight = minRoomHeight;
+        this.maxRoomHeight = maxRoomHeight;
+        this.roomHeightMeanThresholdMultiplier = roomHeightMeanThresholdMultiplier;
+        this.squareRooms = squareRooms;
+
         RoomSpawnRadius = roomSpawnRadius;
     }
 
@@ -43,22 +57,49 @@ public class DungeonGenerator
         RectangleF[] rectangles = generateRectangles();
         RectangleF[] separated = separate(rectangles);
 
-        var rooms = new Room[separated.Length];
-        for (var i = 0; i < rooms.Length; i++)
+        for (var i = 0; i < separated.Length; i++)
         {
-            rooms[i] = new Room(i, separated[i].Position, separated[i].Size);
+            for (var j = 0; j < separated.Length; j++)
+            {
+                if (i != j)
+                {
+                    if (separated[i].Intersects(separated[j]))
+                    {
+                        Console.WriteLine($"{i}x{j}");
+                    }
+                }
+            }
         }
 
-        return new Dungeon(rooms, []);
+        (List<Room> rooms, List<RectangleF> remainder) = splitOffMainRooms(separated);
+
+        List<Triangle> triangulation = DelaunayTriangulation.Triangulate(rooms.Select(room => room.Center).ToList());
+
+        return new Dungeon(rooms.ToArray(), remainder.ToArray(), triangulation);
     }
 
-    private static (Room[], RectangleF[]) splitMainRooms(RectangleF[] rectangles)
+    private (List<Room>, List<RectangleF>) splitOffMainRooms(RectangleF[] rectangles)
     {
+        float acceptableWidth = rectangles.Sum(r => r.Width) / rectangles.Length * roomWidthMeanThresholdMultiplier;
+        float acceptableHeight = rectangles.Sum(r => r.Height) / rectangles.Length * roomHeightMeanThresholdMultiplier;
+
         var rooms = new List<Room>();
+        var remaining = new List<RectangleF>();
+
         for (var i = 0; i < rectangles.Length; i++)
         {
-            rooms.Add(new Room(i, rectangles[i].Position, rectangles[i].Size));
+            SizeF rectSize = rectangles[i].Size;
+            if (rectSize.Width > acceptableWidth && rectSize.Height > acceptableHeight)
+            {
+                rooms.Add(new Room(i, rectangles[i].Center, rectSize));
+            }
+            else
+            {
+                remaining.Add(rectangles[i]);
+            }
         }
+
+        return (rooms, remaining);
     }
 
     private static RectangleF[] separateRectangles(RectangleF[] rectangles, int minSpacing = 0)
@@ -187,12 +228,12 @@ public class DungeonGenerator
 
         return total / rectangles.Count;
     }
-    
+
     private static int countIntersects(RectangleF c, List<RectangleF> rectangles)
     {
         return rectangles.Count(r => c.Intersects(r));
     }
-    
+
     private static int countIntersects(int i, List<RectangleF> rectangles)
     {
         return rectangles.Where((r, j) => i != j && rectangles[i].Intersects(r)).Count();
@@ -200,9 +241,9 @@ public class DungeonGenerator
 
     private RectangleF[] generateRectangles()
     {
-        var rooms = new RectangleF[RoomCount];
-        var gaussianRng = new GaussianRandom(rng, MinRoomSize, MaxRoomSize);
-        for (var i = 0; i < RoomCount; i++)
+        var rooms = new RectangleF[roomCount];
+        var gaussianRng = new GaussianRandom(rng);
+        for (var i = 0; i < roomCount; i++)
         {
             Vector2 roomLocation = getRandomPointInCircle();
             SizeF roomSize = getRoomSize(gaussianRng);
@@ -214,8 +255,8 @@ public class DungeonGenerator
 
     private SizeF getRoomSize(GaussianRandom gaussianRng)
     {
-        int roomWidth = gaussianRng.Next();
-        int roomHeight = SquareRooms ? roomWidth : gaussianRng.Next();
+        int roomWidth = gaussianRng.Next(minRoomWidth, maxRoomWidth);
+        int roomHeight = squareRooms ? roomWidth : gaussianRng.Next(minRoomHeight, maxRoomHeight);
         var roomSize = new SizeF(roomWidth, roomHeight);
         return roomSize;
     }
