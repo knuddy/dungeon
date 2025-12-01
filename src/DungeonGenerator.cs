@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using dungeon.Data;
 using dungeon.Util;
 using Microsoft.Xna.Framework;
 using MonoGame.Extended;
@@ -75,7 +76,9 @@ public class DungeonGenerator
 
         List<Triangle> triangulation = DelaunayTriangulation.Triangulate(rooms.Select(room => room.Center).ToList());
 
-        return new Dungeon(rooms.ToArray(), remainder.ToArray(), triangulation);
+        Edge[] mst = Mst.Construct(rooms, triangulation);
+        
+        return new Dungeon(rooms.ToArray(), remainder.ToArray(), triangulation, mst);
     }
 
     private (List<Room>, List<RectangleF>) splitOffMainRooms(RectangleF[] rectangles)

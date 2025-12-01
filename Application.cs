@@ -1,4 +1,5 @@
-﻿using Microsoft.Xna.Framework;
+﻿using dungeon.Data;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using MonoGame.Extended;
@@ -36,11 +37,11 @@ public class Application : Game
         generator = new DungeonGenerator
         (
             roomCount: 250,
-            minRoomWidth: 3,
-            maxRoomWidth: 35,
+            minRoomWidth: 5,
+            maxRoomWidth: 15,
             roomWidthMeanThresholdMultiplier: 1.10f,
-            minRoomHeight: 3,
-            maxRoomHeight: 20,
+            minRoomHeight: 5,
+            maxRoomHeight: 15,
             roomHeightMeanThresholdMultiplier: 1.05f,
             roomSpawnRadius: 32
         );
@@ -85,29 +86,42 @@ public class Application : Game
         Vector2 screenCenter = new Vector2(graphics.PreferredBackBufferWidth, graphics.PreferredBackBufferHeight) / 2;
 
         sb.Begin(transformMatrix: transformMatrix);
-        
+
         foreach (Room room in dungeon.Rooms)
         {
-           Vector2 center = screenCenter + room.Center * TILE_SIZE;
-           Vector2 size = room.Dimensions * TILE_SIZE;
+            Vector2 center = screenCenter + room.Center * TILE_SIZE;
+            Vector2 size = room.Dimensions * TILE_SIZE;
 
-           drawRectangle(center.X, center.Y, size.X, size.Y, Color.IndianRed, Color.Black);
+            drawRectangle(center.X, center.Y, size.X, size.Y, Color.IndianRed, Color.Black);
         }
-        
+
         foreach (RectangleF corridor in dungeon.Corridors)
         {
             Vector2 center = screenCenter + corridor.Center * TILE_SIZE;
             Vector2 size = corridor.Size * TILE_SIZE;
             drawRectangle(center.X, center.Y, size.X, size.Y, Color.CadetBlue, Color.Black);
         }
-        
-        foreach (Triangle triangle in dungeon.Triangulation)
+
+        // foreach (Triangle triangle in dungeon.Triangulation)
+        // {
+        //     Color lineColour = Color.LightSkyBlue;
+        //     Vector2 triAVertexPosition = screenCenter + dungeon.Rooms[triangle.A].Center * TILE_SIZE;
+        //     Vector2 triBVertexPosition = screenCenter + dungeon.Rooms[triangle.B].Center * TILE_SIZE;
+        //     Vector2 triCVertexPosition = screenCenter + dungeon.Rooms[triangle.C].Center * TILE_SIZE;
+        //
+        //
+        //     sb.DrawLine(triAVertexPosition, triBVertexPosition, lineColour, 1.5f);
+        //     sb.DrawLine(triBVertexPosition, triCVertexPosition, lineColour, 1.5f);
+        //     sb.DrawLine(triCVertexPosition, triAVertexPosition, lineColour, 1.5f);
+        // }
+
+        foreach (Edge edge in dungeon.Mst)
         {
-            sb.DrawLine(screenCenter + dungeon.Rooms[triangle.A].Center * TILE_SIZE, screenCenter + dungeon.Rooms[triangle.B].Center * TILE_SIZE, Color.GreenYellow, 3f);
-            sb.DrawLine(screenCenter + dungeon.Rooms[triangle.B].Center * TILE_SIZE, screenCenter + dungeon.Rooms[triangle.C].Center * TILE_SIZE, Color.GreenYellow, 3f);
-            sb.DrawLine(screenCenter + dungeon.Rooms[triangle.C].Center * TILE_SIZE, screenCenter + dungeon.Rooms[triangle.A].Center * TILE_SIZE, Color.GreenYellow, 3f);
+            Vector2 triAVertexPosition = screenCenter + dungeon.Rooms[edge.A].Center * TILE_SIZE;
+            Vector2 triBVertexPosition = screenCenter + dungeon.Rooms[edge.B].Center * TILE_SIZE;
+            sb.DrawLine(triAVertexPosition, triBVertexPosition, Color.LightGray, 4.5f);
         }
-        
+
         sb.DrawCircle(
             x: screenCenter.X,
             y: screenCenter.Y,
@@ -116,7 +130,7 @@ public class Application : Game
             thickness: 5,
             color: Color.HotPink
         );
-        
+
         sb.End();
         base.Draw(gameTime);
     }

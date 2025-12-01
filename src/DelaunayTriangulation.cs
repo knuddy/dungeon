@@ -2,40 +2,10 @@
 using Microsoft.Xna.Framework;
 using System.Collections.Generic;
 using System.Linq;
+using dungeon.Data;
 
 namespace dungeon;
 
-public readonly struct Edge(int a, int b)
-{
-    public readonly int A = a;
-    public readonly int B = b;
-
-    public bool Equals(Edge other)
-    {
-        return (A == other.A && B == other.B) || (A == other.B && B == other.A);
-    }
-}
-
-public readonly struct Triangle(int a, int b, int c)
-{
-    public readonly int A = a;
-    public readonly int B = b;
-    public readonly int C = c;
-
-    public int this[int i]
-    {
-        get
-        {
-            return i switch
-            {
-                0 => A,
-                1 => B,
-                2 => C,
-                _ => throw new ArgumentOutOfRangeException(nameof(i), i, null)
-            };
-        }
-    }
-}
 
 public static class DelaunayTriangulation
 {
