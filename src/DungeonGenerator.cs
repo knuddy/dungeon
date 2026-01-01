@@ -10,6 +10,8 @@ namespace dungeon;
 
 public class DungeonGenerator
 {
+    public const int MIN_OVERLAP_THRESHOLD = 5;
+    
     private Random rng;
 
     public readonly int RoomSpawnRadius;
@@ -56,45 +58,216 @@ public class DungeonGenerator
         }
 
         RectangleF[] rectangles = generateRectangles();
-        RectangleF[] separated = separate(rectangles);
+        RectangleF[] separated = separateRectangles(rectangles);
 
-        for (var i = 0; i < separated.Length; i++)
+        (List<RectangleF> rooms, List<RectangleF> remainder) = splitOffMainRooms(separated);
+
+        List<Triangle> triangulation = DelaunayTriangulation.Triangulate(rooms.Select(room => room.Center).ToList());
+        Edge[] mst = Mst.Construct(rooms.Select(room => room.Center).ToList(), triangulation);
+
+        List<RectangleF> corridors = determineCorridors(remainder, rooms, mst);
+
+        return new Dungeon(rooms.ToArray(), corridors.ToArray(), triangulation, mst);
+    }
+
+    private static List<RectangleF> determineCorridors(List<RectangleF> remainder, List<RectangleF> rooms, Edge[] mst)
+    {
+        var corridors = new List<RectangleF>();
+        foreach (Edge edge in mst)
         {
-            for (var j = 0; j < separated.Length; j++)
+            RectangleF a = rooms[edge.A];
+            RectangleF b = rooms[edge.B];
+            
+            if (Collisions.RangesOverlap(a.Left, a.Right, b.Left, b.Right))
             {
-                if (i != j)
+                (float overlapStart, float overlapEnd) = Collisions.CalculateRangeOverlap(a.Left, a.Right, b.Left, b.Right);
+
+                float top = a.Y < b.Y ? a.Bottom : b.Bottom;
+                float bottom = a.Y < b.Y ? b.Top : a.Top;
+                var overlapRectangle = new RectangleF
                 {
-                    if (separated[i].Intersects(separated[j]))
+                    X = overlapStart,
+                    Y = top,
+                    Width = MathF.Abs(overlapEnd - overlapStart),
+                    Height = MathF.Abs(bottom - top)
+                };
+                
+                foreach (RectangleF rect in remainder.Where(rect => overlapRectangle.Intersects(rect)).ToList())
+                {   
+                    corridors.Add(rect);
+                    remainder.Remove(rect);
+                }
+            }
+            else if (Collisions.RangesOverlap(a.Top, a.Bottom, b.Top, b.Bottom))
+            {
+                (float overlapStart, float overlapEnd) = Collisions.CalculateRangeOverlap(a.Top, a.Bottom, b.Top, b.Bottom);
+                
+                float left = a.X < b.X ? a.Right : b.Right;
+                float right = a.X < b.X ? b.Left : a.Left;
+                var overlapRectangle = new RectangleF
+                {
+                    X = left,
+                    Y = overlapStart,
+                    Width = MathF.Abs(right - left),
+                    Height = MathF.Abs(overlapEnd - overlapStart)
+                };
+
+                foreach (RectangleF rect in remainder.Where(rect => overlapRectangle.Intersects(rect)).ToList())
+                {
+                    corridors.Add(rect);
+                    remainder.Remove(rect);
+                }
+            }
+            else
+            {
+                if (a.X < b.X)
+                {
+                    if (a.Y < b.Y)
                     {
-                        Console.WriteLine($"{i}x{j}");
+                        var overlapRectangleOne = new RectangleF
+                        {
+                            X = a.Left,
+                            Y = a.Bottom,
+                            Width = a.Width,
+                            Height = MathF.Abs(b.Bottom - a.Bottom)
+                        };
+                        
+                        var overlapRectangleTwo = new RectangleF
+                        {
+                            X = a.Right,
+                            Y = b.Top,
+                            Width = MathF.Abs(b.Left - a.Right),
+                            Height = b.Height
+                        };
+                        
+                        foreach (RectangleF rect in remainder.Where(rect => overlapRectangleOne.Intersects(rect)).ToList())
+                        {
+                            corridors.Add(rect);
+                            remainder.Remove(rect);
+                        }
+                        
+                        foreach (RectangleF rect in remainder.Where(rect => overlapRectangleTwo.Intersects(rect)).ToList())
+                        {
+                            corridors.Add(rect);
+                            remainder.Remove(rect);
+                        }
+                    }
+                    else
+                    { 
+                        var overlapRectangleOne = new RectangleF
+                        {
+                            X = a.Left,
+                            Y = b.Top,
+                            Width = a.Width,
+                            Height = MathF.Abs(b.Top - a.Top)
+                        };
+                        
+                        var overlapRectangleTwo = new RectangleF
+                        {
+                            X = a.Right,
+                            Y = b.Top,
+                            Width = MathF.Abs(b.Left - a.Right),
+                            Height = b.Height
+                        };
+                        
+                        foreach (RectangleF rect in remainder.Where(rect => overlapRectangleOne.Intersects(rect)).ToList())
+                        {
+                            corridors.Add(rect);
+                            remainder.Remove(rect);
+                        }
+                
+                        foreach (RectangleF rect in remainder.Where(rect => overlapRectangleTwo.Intersects(rect)).ToList())
+                        {
+                            corridors.Add(rect);
+                            remainder.Remove(rect);
+                        }
                     }
                 }
+                else
+                {
+                    if (a.Y < b.Y)
+                    {
+                        var overlapRectangleOne = new RectangleF
+                        {
+                            X = a.Left,
+                            Y = a.Bottom,
+                            Width = a.Width,
+                            Height = MathF.Abs(b.Bottom - a.Bottom)
+                        };
+                        
+                        var overlapRectangleTwo = new RectangleF
+                        {
+                            X = b.Right,
+                            Y = b.Top,
+                            Width = MathF.Abs(a.Left - b.Right),
+                            Height = b.Height
+                        };
+                        
+                        foreach (RectangleF rect in remainder.Where(rect => overlapRectangleOne.Intersects(rect)).ToList())
+                        {
+                            corridors.Add(rect);
+                            remainder.Remove(rect);
+                        }
+
+                
+                        foreach (RectangleF rect in remainder.Where(rect => overlapRectangleTwo.Intersects(rect)).ToList())
+                        {
+                            corridors.Add(rect);
+                            remainder.Remove(rect);
+                        }
+                    }
+                    else
+                    {
+                        var overlapRectangleOne = new RectangleF
+                        {
+                            X = a.Left,
+                            Y = b.Top,
+                            Width = a.Width,
+                            Height = MathF.Abs(b.Top - a.Top)
+                        };
+                        
+                        var overlapRectangleTwo = new RectangleF
+                        {
+                            X = b.Right,
+                            Y = b.Top,
+                            Width = MathF.Abs(a.Left - b.Right),
+                            Height = b.Height
+                        };
+                        
+                        foreach (RectangleF rect in remainder.Where(rect => overlapRectangleOne.Intersects(rect)).ToList())
+                        {
+                            corridors.Add(rect);
+                            remainder.Remove(rect);
+                        }
+                        
+                        foreach (RectangleF rect in remainder.Where(rect => overlapRectangleTwo.Intersects(rect)).ToList())
+                        {
+                            corridors.Add(rect);
+                            remainder.Remove(rect);
+                        }
+                    }
+                }
+                
             }
         }
 
-        (List<Room> rooms, List<RectangleF> remainder) = splitOffMainRooms(separated);
 
-        List<Triangle> triangulation = DelaunayTriangulation.Triangulate(rooms.Select(room => room.Center).ToList());
-
-        Edge[] mst = Mst.Construct(rooms, triangulation);
-        
-        return new Dungeon(rooms.ToArray(), remainder.ToArray(), triangulation, mst);
+        return corridors;
     }
 
-    private (List<Room>, List<RectangleF>) splitOffMainRooms(RectangleF[] rectangles)
+    private (List<RectangleF>, List<RectangleF>) splitOffMainRooms(RectangleF[] rectangles)
     {
         float acceptableWidth = rectangles.Sum(r => r.Width) / rectangles.Length * roomWidthMeanThresholdMultiplier;
         float acceptableHeight = rectangles.Sum(r => r.Height) / rectangles.Length * roomHeightMeanThresholdMultiplier;
 
-        var rooms = new List<Room>();
+        var rooms = new List<RectangleF>();
         var remaining = new List<RectangleF>();
 
         for (var i = 0; i < rectangles.Length; i++)
         {
-            SizeF rectSize = rectangles[i].Size;
-            if (rectSize.Width > acceptableWidth && rectSize.Height > acceptableHeight)
+            if (rectangles[i].Size.Width > acceptableWidth && rectangles[i].Size.Height > acceptableHeight)
             {
-                rooms.Add(new Room(i, rectangles[i].Center, rectSize));
+                rooms.Add(rectangles[i]);
             }
             else
             {
@@ -165,7 +338,6 @@ public class DungeonGenerator
 
         return separated;
     }
-
 
     private static RectangleF[] separate(RectangleF[] rectangles, int minSpacing = 0)
     {

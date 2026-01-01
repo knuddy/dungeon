@@ -1,4 +1,6 @@
-﻿using dungeon.Data;
+﻿using System;
+using dungeon.Data;
+using dungeon.Util;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -10,6 +12,8 @@ public class Application : Game
 {
     private readonly GraphicsDeviceManager graphics;
     private SpriteBatch sb;
+
+    private SpriteFont font;
 
     private DungeonGenerator generator;
     private Dungeon dungeon;
@@ -51,6 +55,7 @@ public class Application : Game
     protected override void LoadContent()
     {
         sb = new SpriteBatch(GraphicsDevice);
+        font = Content.Load<SpriteFont>("font");
     }
 
     protected override void Update(GameTime gameTime)
@@ -67,14 +72,19 @@ public class Application : Game
         float w,
         float h,
         Color fill,
-        Color border
+        Color border,
+        bool drawCenter = true
     )
     {
         float x = cX - w / 2f;
         float y = cY - h / 2f;
         sb.FillRectangle(x, y, w, h, color: fill);
         sb.DrawRectangle(x, y, w, h, color: border, thickness: 2f);
-        sb.DrawPoint(cX, cY, color: Color.Black, size: TILE_SIZE);
+
+        if (drawCenter)
+        {
+            sb.DrawPoint(cX, cY, color: Color.Black, size: TILE_SIZE);
+        }
     }
 
     protected override void Draw(GameTime gameTime)
@@ -87,20 +97,30 @@ public class Application : Game
 
         sb.Begin(transformMatrix: transformMatrix);
 
-        foreach (Room room in dungeon.Rooms)
+        sb.DrawCircle(
+            x: screenCenter.X,
+            y: screenCenter.Y,
+            radius: generator.RoomSpawnRadius * TILE_SIZE,
+            sides: 32,
+            thickness: 3,
+            color: Color.HotPink
+        );
+
+        for (var i = 0; i < dungeon.Rooms.Length; i++)
         {
+            RectangleF room = dungeon.Rooms[i];
             Vector2 center = screenCenter + room.Center * TILE_SIZE;
-            Vector2 size = room.Dimensions * TILE_SIZE;
-
-            drawRectangle(center.X, center.Y, size.X, size.Y, Color.IndianRed, Color.Black);
+            Vector2 size = room.Size * TILE_SIZE;
+            drawRectangle(center.X, center.Y, size.X, size.Y, Color.IndianRed, Color.Black, drawCenter: false);
+            sb.DrawString(font, i.ToString(), center - font.MeasureString(i.ToString()) / 2, Color.Black);
         }
 
-        foreach (RectangleF corridor in dungeon.Corridors)
-        {
-            Vector2 center = screenCenter + corridor.Center * TILE_SIZE;
-            Vector2 size = corridor.Size * TILE_SIZE;
-            drawRectangle(center.X, center.Y, size.X, size.Y, Color.CadetBlue, Color.Black);
-        }
+        // foreach (RectangleF corridor in dungeon.Corridors)
+        // {
+        //     Vector2 center = screenCenter + corridor.Center * TILE_SIZE;
+        //     Vector2 size = corridor.Size * TILE_SIZE;
+        //     drawRectangle(center.X, center.Y, size.X, size.Y, Color.CadetBlue, Color.Black);
+        // }
 
         // foreach (Triangle triangle in dungeon.Triangulation)
         // {
@@ -117,19 +137,163 @@ public class Application : Game
 
         foreach (Edge edge in dungeon.Mst)
         {
-            Vector2 triAVertexPosition = screenCenter + dungeon.Rooms[edge.A].Center * TILE_SIZE;
-            Vector2 triBVertexPosition = screenCenter + dungeon.Rooms[edge.B].Center * TILE_SIZE;
-            sb.DrawLine(triAVertexPosition, triBVertexPosition, Color.LightGray, 4.5f);
-        }
+            RectangleF a = dungeon.Rooms[edge.A];
+            RectangleF b = dungeon.Rooms[edge.B];
 
-        sb.DrawCircle(
-            x: screenCenter.X,
-            y: screenCenter.Y,
-            radius: generator.RoomSpawnRadius * TILE_SIZE,
-            sides: 32,
-            thickness: 5,
-            color: Color.HotPink
-        );
+            if (Collisions.RangesOverlap(a.Left, a.Right, b.Left, b.Right))
+            {
+                (float overlapStart, float overlapEnd) = Collisions.CalculateRangeOverlap(a.Left, a.Right, b.Left, b.Right);
+                float top = a.Y < b.Y ? a.Bottom : b.Bottom;
+                float bottom = a.Y < b.Y ? b.Top : a.Top;
+
+                var overlapRectangle = new RectangleF
+                {
+                    X = overlapStart,
+                    Y = top,
+                    Width = MathF.Abs(overlapEnd - overlapStart),
+                    Height = MathF.Abs(bottom - top)
+                };
+
+                if (MathF.Abs(overlapEnd - overlapStart) < DungeonGenerator.MIN_OVERLAP_THRESHOLD)
+                {
+                    top = a.Y < b.Y ? a.Top : b.Top;
+                    bottom = a.Y < b.Y ? b.Top : a.Top;
+                    overlapRectangle = new RectangleF
+                    {
+                        X = a.X,
+                        Y = top,
+                        Width = a.Width - overlapRectangle.Width,
+                        Height = MathF.Abs(bottom - top)
+                    };
+                }
+
+
+                sb.DrawRectangle(
+                    new RectangleF
+                    {
+                        X = screenCenter.X + overlapRectangle.X * TILE_SIZE,
+                        Y = screenCenter.Y + overlapRectangle.Y * TILE_SIZE,
+                        Width = overlapRectangle.Width * TILE_SIZE,
+                        Height = overlapRectangle.Height * TILE_SIZE
+                    },
+                    color: Color.Goldenrod,
+                    thickness: 3F
+                );
+            }
+            else if (Collisions.RangesOverlap(a.Top, a.Bottom, b.Top, b.Bottom))
+            {
+                (float overlapStart, float overlapEnd) = Collisions.CalculateRangeOverlap(a.Top, a.Bottom, b.Top, b.Bottom);
+
+                float left = a.X < b.X ? a.Right : b.Right;
+                float right = a.X < b.X ? b.Left : a.Left;
+                var overlapRectangle = new RectangleF
+                {
+                    X = screenCenter.X + left * TILE_SIZE,
+                    Y = screenCenter.Y + overlapStart * TILE_SIZE,
+                    Width = MathF.Abs(right - left) * TILE_SIZE,
+                    Height = MathF.Abs(overlapEnd - overlapStart) * TILE_SIZE
+                };
+
+                sb.DrawRectangle(overlapRectangle, color: Color.LightSeaGreen, thickness: 3F);
+            }
+            else
+            {
+                if (a.X < b.X)
+                {
+                    if (a.Y < b.Y)
+                    {
+                        var overlapRectangleOne = new RectangleF
+                        {
+                            X = screenCenter.X + a.Left * TILE_SIZE,
+                            Y = screenCenter.Y + a.Bottom * TILE_SIZE,
+                            Width = a.Width * TILE_SIZE,
+                            Height = MathF.Abs(b.Bottom - a.Bottom) * TILE_SIZE
+                        };
+
+                        sb.DrawRectangle(overlapRectangleOne, color: Color.LightGray, thickness: 3F);
+
+                        var overlapRectangleTwo = new RectangleF
+                        {
+                            X = screenCenter.X + a.Right * TILE_SIZE,
+                            Y = screenCenter.Y + b.Top * TILE_SIZE,
+                            Width = MathF.Abs(b.Left - a.Right) * TILE_SIZE,
+                            Height = b.Height * TILE_SIZE
+                        };
+
+                        sb.DrawRectangle(overlapRectangleTwo, color: Color.LightGray, thickness: 3F);
+                    }
+                    else
+                    {
+                        var overlapRectangleOne = new RectangleF
+                        {
+                            X = screenCenter.X + a.Left * TILE_SIZE,
+                            Y = screenCenter.Y + b.Top * TILE_SIZE,
+                            Width = a.Width * TILE_SIZE,
+                            Height = MathF.Abs(b.Top - a.Top) * TILE_SIZE
+                        };
+
+                        sb.DrawRectangle(overlapRectangleOne, color: Color.LightGray, thickness: 3F);
+
+                        var overlapRectangleTwo = new RectangleF
+                        {
+                            X = screenCenter.X + a.Right * TILE_SIZE,
+                            Y = screenCenter.Y + b.Top * TILE_SIZE,
+                            Width = MathF.Abs(b.Left - a.Right) * TILE_SIZE,
+                            Height = b.Height * TILE_SIZE
+                        };
+
+                        sb.DrawRectangle(overlapRectangleTwo, color: Color.LightGray, thickness: 3F);
+                    }
+                }
+                else
+                {
+                    if (a.Y < b.Y)
+                    {
+                        var overlapRectangleOne = new RectangleF
+                        {
+                            X = screenCenter.X + a.Left * TILE_SIZE,
+                            Y = screenCenter.Y + a.Bottom * TILE_SIZE,
+                            Width = a.Width * TILE_SIZE,
+                            Height = MathF.Abs(b.Bottom - a.Bottom) * TILE_SIZE
+                        };
+
+                        sb.DrawRectangle(overlapRectangleOne, color: Color.LightGray, thickness: 3F);
+
+                        var overlapRectangleTwo = new RectangleF
+                        {
+                            X = screenCenter.X + b.Right * TILE_SIZE,
+                            Y = screenCenter.Y + b.Top * TILE_SIZE,
+                            Width = MathF.Abs(a.Left - b.Right) * TILE_SIZE,
+                            Height = b.Height * TILE_SIZE
+                        };
+
+                        sb.DrawRectangle(overlapRectangleTwo, color: Color.LightGray, thickness: 3F);
+                    }
+                    else
+                    {
+                        var overlapRectangleOne = new RectangleF
+                        {
+                            X = screenCenter.X + a.Left * TILE_SIZE,
+                            Y = screenCenter.Y + b.Top * TILE_SIZE,
+                            Width = a.Width * TILE_SIZE,
+                            Height = MathF.Abs(b.Top - a.Top) * TILE_SIZE
+                        };
+
+                        sb.DrawRectangle(overlapRectangleOne, color: Color.LightGray, thickness: 3F);
+
+                        var overlapRectangleTwo = new RectangleF
+                        {
+                            X = screenCenter.X + b.Right * TILE_SIZE,
+                            Y = screenCenter.Y + b.Top * TILE_SIZE,
+                            Width = MathF.Abs(a.Left - b.Right) * TILE_SIZE,
+                            Height = b.Height * TILE_SIZE
+                        };
+
+                        sb.DrawRectangle(overlapRectangleTwo, color: Color.LightGray, thickness: 3F);
+                    }
+                }
+            }
+        }
 
         sb.End();
         base.Draw(gameTime);

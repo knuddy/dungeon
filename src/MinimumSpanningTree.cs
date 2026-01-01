@@ -1,27 +1,28 @@
 ﻿using System.Collections.Generic;
 using dungeon.Data;
 using Microsoft.Xna.Framework;
+using MonoGame.Extended;
 
 namespace dungeon;
 
 public static class Mst
 {
-    public static Edge[] Construct(List<Room> rooms, List<Triangle> tris)
+    public static Edge[] Construct(List<Vector2> nodeCenters, List<Triangle> tris)
     {
-        int vertexCount = rooms.Count;
+        int vertexCount = nodeCenters.Count;
         var graph = new float[vertexCount, vertexCount];
 
         foreach (Triangle tri in tris)
         {
-            float distAb = Vector2.DistanceSquared(rooms[tri.A].Center, rooms[tri.B].Center);
+            float distAb = Vector2.DistanceSquared(nodeCenters[tri.A], nodeCenters[tri.B]);
             graph[tri.A, tri.B] = distAb;
             graph[tri.B, tri.A] = distAb;
 
-            float distBc = Vector2.DistanceSquared(rooms[tri.B].Center, rooms[tri.C].Center);
+            float distBc = Vector2.DistanceSquared(nodeCenters[tri.B], nodeCenters[tri.C]);
             graph[tri.B, tri.C] = distBc;
             graph[tri.C, tri.B] = distBc;
 
-            float distCa = Vector2.DistanceSquared(rooms[tri.C].Center, rooms[tri.A].Center);
+            float distCa = Vector2.DistanceSquared(nodeCenters[tri.C], nodeCenters[tri.A]);
             graph[tri.C, tri.A] = distCa;
             graph[tri.A, tri.C] = distCa;
         }
