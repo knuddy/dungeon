@@ -8,47 +8,23 @@ using MonoGame.Extended;
 
 namespace dungeon;
 
-public class DungeonGenerator
+public class DungeonGenerator(
+    int roomCount = 100,
+    int minRoomWidth = 20,
+    int maxRoomWidth = 30,
+    float roomWidthMeanThresholdMultiplier = 1.10f,
+    int minRoomHeight = 20,
+    int maxRoomHeight = 30,
+    float roomHeightMeanThresholdMultiplier = 1.10f,
+    int roomSpawnRadius = 5,
+    bool squareRooms = false
+)
 {
     public const int MIN_OVERLAP_THRESHOLD = 5;
-    
+
     private Random rng;
 
-    public readonly int RoomSpawnRadius;
-
-    private readonly int roomCount;
-    private readonly int minRoomWidth;
-    private readonly int maxRoomWidth;
-    private readonly int minRoomHeight;
-    private readonly int maxRoomHeight;
-    private readonly bool squareRooms;
-    private readonly float roomWidthMeanThresholdMultiplier;
-    private readonly float roomHeightMeanThresholdMultiplier;
-
-    public DungeonGenerator
-    (
-        int roomCount = 100,
-        int minRoomWidth = 20,
-        int maxRoomWidth = 30,
-        float roomWidthMeanThresholdMultiplier = 1.10f,
-        int minRoomHeight = 20,
-        int maxRoomHeight = 30,
-        float roomHeightMeanThresholdMultiplier = 1.10f,
-        int roomSpawnRadius = 5,
-        bool squareRooms = false
-    )
-    {
-        this.roomCount = roomCount;
-        this.minRoomWidth = minRoomWidth;
-        this.maxRoomWidth = maxRoomWidth;
-        this.roomWidthMeanThresholdMultiplier = roomWidthMeanThresholdMultiplier;
-        this.minRoomHeight = minRoomHeight;
-        this.maxRoomHeight = maxRoomHeight;
-        this.roomHeightMeanThresholdMultiplier = roomHeightMeanThresholdMultiplier;
-        this.squareRooms = squareRooms;
-
-        RoomSpawnRadius = roomSpawnRadius;
-    }
+    public readonly int RoomSpawnRadius = roomSpawnRadius;
 
     public Dungeon Generate(int? seed = null)
     {
@@ -73,181 +49,79 @@ public class DungeonGenerator
     private static List<RectangleF> determineCorridors(List<RectangleF> remainder, List<RectangleF> rooms, Edge[] mst)
     {
         var corridors = new List<RectangleF>();
+
+        void ProcessOverlap(RectangleF overlap)
+        {
+            List<RectangleF> found = remainder.Where(rect => overlap.Intersects(rect)).ToList();
+            foreach (RectangleF rect in found)
+            {
+                corridors.Add(rect);
+                remainder.Remove(rect);
+            }
+        }
+
         foreach (Edge edge in mst)
         {
             RectangleF a = rooms[edge.A];
             RectangleF b = rooms[edge.B];
-            
+
+            // Horizontal Overlap (Vertical Corridor)
             if (Collisions.RangesOverlap(a.Left, a.Right, b.Left, b.Right))
             {
                 (float overlapStart, float overlapEnd) = Collisions.CalculateRangeOverlap(a.Left, a.Right, b.Left, b.Right);
-
                 float top = a.Y < b.Y ? a.Bottom : b.Bottom;
                 float bottom = a.Y < b.Y ? b.Top : a.Top;
-                var overlapRectangle = new RectangleF
-                {
-                    X = overlapStart,
-                    Y = top,
-                    Width = MathF.Abs(overlapEnd - overlapStart),
-                    Height = MathF.Abs(bottom - top)
-                };
-                
-                foreach (RectangleF rect in remainder.Where(rect => overlapRectangle.Intersects(rect)).ToList())
-                {   
-                    corridors.Add(rect);
-                    remainder.Remove(rect);
-                }
+
+                ProcessOverlap(new RectangleF(
+                    overlapStart,
+                    top,
+                    MathF.Abs(overlapEnd - overlapStart),
+                    MathF.Abs(bottom - top)
+                ));
             }
+            // Vertical Overlap (Horizontal Corridor)
             else if (Collisions.RangesOverlap(a.Top, a.Bottom, b.Top, b.Bottom))
             {
                 (float overlapStart, float overlapEnd) = Collisions.CalculateRangeOverlap(a.Top, a.Bottom, b.Top, b.Bottom);
-                
                 float left = a.X < b.X ? a.Right : b.Right;
                 float right = a.X < b.X ? b.Left : a.Left;
-                var overlapRectangle = new RectangleF
-                {
-                    X = left,
-                    Y = overlapStart,
-                    Width = MathF.Abs(right - left),
-                    Height = MathF.Abs(overlapEnd - overlapStart)
-                };
 
-                foreach (RectangleF rect in remainder.Where(rect => overlapRectangle.Intersects(rect)).ToList())
-                {
-                    corridors.Add(rect);
-                    remainder.Remove(rect);
-                }
+                ProcessOverlap(new RectangleF(
+                    left,
+                    overlapStart,
+                    MathF.Abs(right - left),
+                    MathF.Abs(overlapEnd - overlapStart)
+                ));
             }
+            // No Overlap (L-Shaped Corridor)
             else
             {
                 if (a.X < b.X)
                 {
                     if (a.Y < b.Y)
                     {
-                        var overlapRectangleOne = new RectangleF
-                        {
-                            X = a.Left,
-                            Y = a.Bottom,
-                            Width = a.Width,
-                            Height = MathF.Abs(b.Bottom - a.Bottom)
-                        };
-                        
-                        var overlapRectangleTwo = new RectangleF
-                        {
-                            X = a.Right,
-                            Y = b.Top,
-                            Width = MathF.Abs(b.Left - a.Right),
-                            Height = b.Height
-                        };
-                        
-                        foreach (RectangleF rect in remainder.Where(rect => overlapRectangleOne.Intersects(rect)).ToList())
-                        {
-                            corridors.Add(rect);
-                            remainder.Remove(rect);
-                        }
-                        
-                        foreach (RectangleF rect in remainder.Where(rect => overlapRectangleTwo.Intersects(rect)).ToList())
-                        {
-                            corridors.Add(rect);
-                            remainder.Remove(rect);
-                        }
+                        ProcessOverlap(new RectangleF(a.Left, a.Bottom, a.Width, MathF.Abs(b.Bottom - a.Bottom)));
                     }
                     else
-                    { 
-                        var overlapRectangleOne = new RectangleF
-                        {
-                            X = a.Left,
-                            Y = b.Top,
-                            Width = a.Width,
-                            Height = MathF.Abs(b.Top - a.Top)
-                        };
-                        
-                        var overlapRectangleTwo = new RectangleF
-                        {
-                            X = a.Right,
-                            Y = b.Top,
-                            Width = MathF.Abs(b.Left - a.Right),
-                            Height = b.Height
-                        };
-                        
-                        foreach (RectangleF rect in remainder.Where(rect => overlapRectangleOne.Intersects(rect)).ToList())
-                        {
-                            corridors.Add(rect);
-                            remainder.Remove(rect);
-                        }
-                
-                        foreach (RectangleF rect in remainder.Where(rect => overlapRectangleTwo.Intersects(rect)).ToList())
-                        {
-                            corridors.Add(rect);
-                            remainder.Remove(rect);
-                        }
+                    {
+                        ProcessOverlap(new RectangleF(a.Left, b.Top, a.Width, MathF.Abs(b.Top - a.Top)));
                     }
+
+                    ProcessOverlap(new RectangleF(a.Right, b.Top, MathF.Abs(b.Left - a.Right), b.Height));
                 }
                 else
                 {
                     if (a.Y < b.Y)
                     {
-                        var overlapRectangleOne = new RectangleF
-                        {
-                            X = a.Left,
-                            Y = a.Bottom,
-                            Width = a.Width,
-                            Height = MathF.Abs(b.Bottom - a.Bottom)
-                        };
-                        
-                        var overlapRectangleTwo = new RectangleF
-                        {
-                            X = b.Right,
-                            Y = b.Top,
-                            Width = MathF.Abs(a.Left - b.Right),
-                            Height = b.Height
-                        };
-                        
-                        foreach (RectangleF rect in remainder.Where(rect => overlapRectangleOne.Intersects(rect)).ToList())
-                        {
-                            corridors.Add(rect);
-                            remainder.Remove(rect);
-                        }
-
-                
-                        foreach (RectangleF rect in remainder.Where(rect => overlapRectangleTwo.Intersects(rect)).ToList())
-                        {
-                            corridors.Add(rect);
-                            remainder.Remove(rect);
-                        }
+                        ProcessOverlap(new RectangleF(a.Left, a.Bottom, a.Width, MathF.Abs(b.Bottom - a.Bottom)));
                     }
                     else
                     {
-                        var overlapRectangleOne = new RectangleF
-                        {
-                            X = a.Left,
-                            Y = b.Top,
-                            Width = a.Width,
-                            Height = MathF.Abs(b.Top - a.Top)
-                        };
-                        
-                        var overlapRectangleTwo = new RectangleF
-                        {
-                            X = b.Right,
-                            Y = b.Top,
-                            Width = MathF.Abs(a.Left - b.Right),
-                            Height = b.Height
-                        };
-                        
-                        foreach (RectangleF rect in remainder.Where(rect => overlapRectangleOne.Intersects(rect)).ToList())
-                        {
-                            corridors.Add(rect);
-                            remainder.Remove(rect);
-                        }
-                        
-                        foreach (RectangleF rect in remainder.Where(rect => overlapRectangleTwo.Intersects(rect)).ToList())
-                        {
-                            corridors.Add(rect);
-                            remainder.Remove(rect);
-                        }
+                        ProcessOverlap(new RectangleF(a.Left, b.Top, a.Width, MathF.Abs(b.Top - a.Top)));
                     }
+
+                    ProcessOverlap(new RectangleF(b.Right, b.Top, MathF.Abs(a.Left - b.Right), b.Height));
                 }
-                
             }
         }
 
