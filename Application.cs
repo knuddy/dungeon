@@ -135,12 +135,12 @@ public class Application : Game
             sb.DrawString(font, i.ToString(), center - font.MeasureString(i.ToString()) / 2, Color.Black);
         }
 
-        // foreach (RectangleF corridor in dungeon.Corridors)
-        // {
-        //     Vector2 center = screenCenter + corridor.Center * TILE_SIZE;
-        //     Vector2 size = corridor.Size * TILE_SIZE;
-        //     drawRectangle(center.X, center.Y, size.X, size.Y, Color.CadetBlue, Color.Black);
-        // }
+        foreach (RectangleF corridor in dungeon.Corridors)
+        {
+            Vector2 center = screenCenter + corridor.Center * TILE_SIZE;
+            Vector2 size = corridor.Size * TILE_SIZE;
+            drawRectangle(center.X, center.Y, size.X, size.Y, Color.CadetBlue, Color.Black);
+        }
 
         // foreach (Triangle triangle in dungeon.Triangulation)
         // {
@@ -259,32 +259,28 @@ public class Application : Game
             // // No Overlap (L-Shaped Corridor)
             else
             {
-                if (a.X < b.X)
-                {
-                    if (a.Y < b.Y)
-                    {
-                        DrawCorridor(new RectangleF(a.Left, a.Bottom, a.Width, MathF.Abs(b.Bottom - a.Bottom)), Color.LightGray);
-                    }
-                    else
-                    {
-                        DrawCorridor(new RectangleF(a.Left, b.Top, a.Width, MathF.Abs(b.Top - a.Top)), Color.LightGray);
-                    }
+                RectangleF rectA, rectB;
 
-                    DrawCorridor(new RectangleF(a.Right, b.Top, MathF.Abs(b.Left - a.Right), b.Height), Color.LightGray);
+                if (a.Y < b.Y)
+                {
+                    rectA = new RectangleF(a.Left, a.Bottom, a.Width, MathF.Abs(b.Bottom - a.Bottom));
                 }
                 else
                 {
-                    if (a.Y < b.Y)
-                    {
-                        DrawCorridor(new RectangleF(a.Left, a.Bottom, a.Width, MathF.Abs(b.Bottom - a.Bottom)), Color.LightGray);
-                    }
-                    else
-                    {
-                        DrawCorridor(new RectangleF(a.Left, b.Top, a.Width, MathF.Abs(b.Top - a.Top)), Color.LightGray);
-                    }
-
-                    DrawCorridor(new RectangleF(b.Right, b.Top, MathF.Abs(a.Left - b.Right), b.Height), Color.LightGray);
+                    rectA = new RectangleF(a.Left, b.Top, a.Width, MathF.Abs(b.Top - a.Top));
                 }
+                
+                if (a.X < b.X)
+                {
+                    rectB = new RectangleF(a.Right, b.Top, MathF.Abs(b.Left - a.Right), b.Height);
+                }
+                else
+                {
+                    rectB = new RectangleF(b.Right, b.Top, MathF.Abs(a.Left - b.Right), b.Height);
+                }
+                
+                DrawCorridor(rectA, Color.LightGray);
+                DrawCorridor(rectB, Color.LightGray);
             }
         }
 

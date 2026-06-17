@@ -96,32 +96,28 @@ public class DungeonGenerator(
             // No Overlap (L-Shaped Corridor)
             else
             {
-                if (a.X < b.X)
-                {
-                    if (a.Y < b.Y)
-                    {
-                        ProcessOverlap(new RectangleF(a.Left, a.Bottom, a.Width, MathF.Abs(b.Bottom - a.Bottom)));
-                    }
-                    else
-                    {
-                        ProcessOverlap(new RectangleF(a.Left, b.Top, a.Width, MathF.Abs(b.Top - a.Top)));
-                    }
+                RectangleF rectA, rectB;
 
-                    ProcessOverlap(new RectangleF(a.Right, b.Top, MathF.Abs(b.Left - a.Right), b.Height));
+                if (a.Y < b.Y)
+                {
+                    rectA = new RectangleF(a.Left, a.Bottom, a.Width, MathF.Abs(b.Bottom - a.Bottom));
                 }
                 else
                 {
-                    if (a.Y < b.Y)
-                    {
-                        ProcessOverlap(new RectangleF(a.Left, a.Bottom, a.Width, MathF.Abs(b.Bottom - a.Bottom)));
-                    }
-                    else
-                    {
-                        ProcessOverlap(new RectangleF(a.Left, b.Top, a.Width, MathF.Abs(b.Top - a.Top)));
-                    }
-
-                    ProcessOverlap(new RectangleF(b.Right, b.Top, MathF.Abs(a.Left - b.Right), b.Height));
+                    rectA = new RectangleF(a.Left, b.Top, a.Width, MathF.Abs(b.Top - a.Top));
                 }
+
+                if (a.X < b.X)
+                {
+                    rectB = new RectangleF(a.Right, b.Top, MathF.Abs(b.Left - a.Right), b.Height);
+                }
+                else
+                {
+                    rectB = new RectangleF(b.Right, b.Top, MathF.Abs(a.Left - b.Right), b.Height);
+                }
+                
+                ProcessOverlap(rectA);
+                ProcessOverlap(rectB);
             }
         }
 
